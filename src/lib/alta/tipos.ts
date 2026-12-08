@@ -1,16 +1,14 @@
-export type TipoInternacao = "parto_normal" | "parto_cesareo" | "abortamento" | "amiu";
-export type Condicao = "alto_risco" | "has" | "dmg" | "dm2" | "sifilis";
-export type FaixaHb = "maior11" | "entre9e11" | "menor9";
-export type Planejamento =
-  | "diu_humi"
-  | "diu_ubs"
-  | "implanon"
-  | "laqueadura_realizada"
-  | "laqueadura_interesse"
-  | "injetavel_trimestral"
-  | "injetavel_mensal"
-  | "desogestrel";
-export type Puerperio = "ubs" | "pne_humi";
+/* Formulário de alta do CCG (cirurgia ginecológica — modelos do EnfGin).
+   Tudo que é texto clínico fica em regras.ts; aqui só os tipos e os rótulos dos botões. */
+
+export type Procedimento = "geral" | "pos_caf" | "histerectomia_abd" | "histerectomia_vag" | "histeroscopia";
+
+export type AntibioticoPadrao = "cefadroxila" | "cefalexina" | "ciprofloxacino" | "metronidazol";
+
+/** Documentos/encaminhamentos opcionais (caixas de seleção). */
+export type Encaminhamento = "histopatologico" | "pontos" | "ptgi" | "planejamento" | "humi" | "dieta";
+
+export const DIAS_ATESTADO = [7, 14, 15, 30, 45, 60] as const;
 
 /** Vias sugeridas (o campo aceita qualquer texto). */
 export const VIAS = [
@@ -28,36 +26,43 @@ export const VIAS = [
 
 export type ItemReceita = {
   uid: string;
-  /** Marca itens gerados pelas regras, para serem trocados quando a regra muda. */
-  tag?: "ferro" | "analgesico" | "dimeticona" | "ibuprofeno";
+  /** Marca itens do modelo (ex.: "analgesico", "silicare", "levotiroxina"), para as regras os encontrarem. */
+  tag?: string;
   nome: string;
   quantidade: string;
   posologia: string;
+  /** Caixa de seleção: desmarcado = fica na lista, mas não vai para o documento. Ausente = marcado. */
+  ativo?: boolean;
 };
 
 export type FormAlta = {
   nome: string;
   prontuario: string;
-  dataInternacao: string; // dd/mm/aaaa — também é a data de início do atestado/licença
-  tipo: TipoInternacao | null;
-  /** Só no parto normal: com ou sem rafia (com rafia gera as orientações de higiene) */
-  rafia: "sem" | "com" | null;
-  condicoes: Condicao[];
-  hb: FaixaHb;
+  dataInternacao: string; // dd/mm/aaaa
+  procedimento: Procedimento | null;
+  /** Só no Pós-CAF: acrescenta Ktriz Gino e Promestrieno */
+  posMenopausa: boolean;
   alergiaDipirona: boolean;
+  /** Receita de sintomáticos (cada item com caixa de seleção) */
   receita: ItemReceita[];
+  /** Atestado médico: dias de afastamento (null = sem atestado) */
+  atestadoDias: number | null;
+  cpf: string;
+  /** "N84.0 Pólipo do corpo do útero" */
+  cid: string;
+  /** Antibióticos do modelo (podem ser combinados); saem em 2 vias */
+  antibioticos: AntibioticoPadrao[];
+  /** Antibiótico personalizado: via + itens (medicação, posologia, quantidade); null = desligado */
+  antibioticoLivre: FolhaParte | null;
+  encaminhamentos: Encaminhamento[];
+  /** Medicações de uso contínuo (opcional): lista do modelo com caixa de seleção */
+  usoContinuo: ItemReceita[];
   /** Receituários extras: cada um com sua via e sua lista de medicamentos. */
   folhasParte: FolhaParte[];
-  planejamento: Planejamento[];
-  puerperio: Puerperio | null;
   /** Receituários livres: título (ex.: "USO ORAL") + texto. */
   livres: ReceituarioLivre[];
-  /** Antibióticos: cada receituário sai em 2 vias */
-  antibioticos: FolhaParte[];
   /** Receituário de controle especial (formulário FOR.GAS.795): 2 vias */
   controleEspecial: FolhaParte[];
-  /** Orientações de alta – sinais de alarme (padrão: sim) */
-  sinaisAlarme: boolean;
   /** Destaques curtos da paciente (ex.: HPP, DIU) */
   destaques: Destaque[];
   /** Evolução do dia (texto livre, só para editar e consultar) */
@@ -69,48 +74,19 @@ export type FolhaParte = { uid: string; via: string; itens: ItemReceita[] };
 export type ReceituarioLivre = { uid: string; titulo: string; texto: string };
 
 export const ROTULOS = {
-  tipo: {
-    parto_normal: "Parto normal",
-    parto_cesareo: "Parto cesáreo",
-    abortamento: "Abortamento",
-    amiu: "AMIU / Curetagem",
-  } satisfies Record<TipoInternacao, string>,
-  condicao: {
-    alto_risco: "Alto risco",
-    has: "HAS / síndrome hipertensiva",
-    dmg: "Diabetes gestacional",
-    dm2: "DM2",
-    sifilis: "Sífilis",
-  } satisfies Record<Condicao, string>,
-  condicaoGera: {
-    alto_risco: "Marcação no puerpério HUMI",
-    has: "MRPA",
-    dmg: "TOTG 75g",
-    dm2: "Mapa de glicemia",
-    sifilis: "Prescrição de penicilina",
-  } satisfies Record<Condicao, string>,
-  hb: {
-    maior11: "Hb > 11 g/dL",
-    entre9e11: "Hb 9–11 g/dL",
-    menor9: "Hb < 9 g/dL",
-  } satisfies Record<FaixaHb, string>,
-  hbGera: {
-    maior11: "Ferro profilático",
-    entre9e11: "Ferro terapêutico",
-    menor9: "Noripurum IV + ferro terapêutico",
-  } satisfies Record<FaixaHb, string>,
-  planejamento: {
-    diu_humi: "DIU no HUMI",
-    diu_ubs: "DIU na UBS",
-    implanon: "Implanon",
-    laqueadura_realizada: "Laqueadura — já realizou",
-    laqueadura_interesse: "Laqueadura — tem interesse",
-    injetavel_trimestral: "Injetável trimestral",
-    injetavel_mensal: "Injetável mensal",
-    desogestrel: "Desogestrel / minipílula",
-  } satisfies Record<Planejamento, string>,
-  puerperio: {
-    ubs: "UBS de referência",
-    pne_humi: "Retorno PNE-HUMI",
-  } satisfies Record<Puerperio, string>,
+  procedimento: {
+    geral: "Modelo geral",
+    pos_caf: "Pós-CAF",
+    histerectomia_abd: "Histerectomia abdominal / Miomectomia / Salpingectomia",
+    histerectomia_vag: "Histerectomia vaginal / Colpoperineoplastia",
+    histeroscopia: "Histeroscopia",
+  } satisfies Record<Procedimento, string>,
+  encaminhamento: {
+    histopatologico: "Histopatológico",
+    pontos: "Ambulatório de pós-op · retirada de pontos",
+    ptgi: "Retorno no ambulatório de PTGI",
+    planejamento: "Planejamento familiar",
+    humi: "Marcação de consulta HUMI",
+    dieta: "Orientações dietéticas e comportamentais",
+  } satisfies Record<Encaminhamento, string>,
 };

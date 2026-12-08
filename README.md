@@ -18,6 +18,7 @@ Novo no CCG:
 - **Divisão**: a cor do responsável fica só na moldura do leito, com o **nome completo** abaixo do número.
 - **Papéis com símbolo**, não só cor: ○ pendente · ◐ impresso · ✓ finalizado · ✎ outro.
 - Paleta azul CCG HUMI.
+- **Alta do CCG (modelos do EnfGin)**: procedimento (Modelo geral, Pós-CAF, Histerectomia abdominal / Miomectomia / Salpingectomia, Histerectomia vaginal / Colpoperineoplastia, Histeroscopia) marca os encaminhamentos do modelo; receita de sintomáticos com caixa de seleção por item (dipirona ↔ paracetamol); atestado de 7/14/15/30/45/60 dias com CPF e CID-10; antibióticos padrão (combináveis) ou personalizado, em 2 vias; histopatológico, retirada de pontos, PTGI, planejamento familiar, marcação HUMI e orientações dietéticas; uso contínuo opcional; texto da alta pronto para copiar no prontuário. Documentos obstétricos do ALCON (licença-maternidade, MRPA, glicemia, TOTG, penicilina, puerpério, ferro, DIU etc.) saíram do fluxo da alta.
 
 ## Colocar no ar
 

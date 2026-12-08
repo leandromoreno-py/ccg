@@ -4,31 +4,32 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Modal from "./Modal";
 import { ajustarTracejados, Folhas, lerEdicao, renderizarDocs, type Edicoes } from "./documentos/Documentos";
 import {
+  ANTIBIOTICOS,
   analgesico,
-  ferroPorHb,
+  aplicarProcedimento,
   formInicial,
   gerarDocumentos,
   hoje,
-  ibuprofeno,
   isoParaBr,
   migrarForm,
   normalizarData,
   novaFolhaParte,
   novoLivre,
   novoUid,
+  textoProntuario,
   trocarItem,
 } from "@/lib/alta/regras";
 import {
+  DIAS_ATESTADO,
   ROTULOS,
-  type Condicao,
-  type FaixaHb,
+  type AntibioticoPadrao,
+  type Encaminhamento,
   type FormAlta,
   type ItemReceita,
-  type Planejamento,
-  type Puerperio,
-  type TipoInternacao,
+  type Procedimento,
   VIAS,
 } from "@/lib/alta/tipos";
+import BuscaCid from "./BuscaCid";
 import type { Paciente } from "@/lib/types";
 import { situacaoDe } from "@/lib/controle";
 import type { Destaque, FolhaParte } from "@/lib/alta/tipos";
@@ -266,7 +267,17 @@ export default function ModalAlta({ paciente, aoFechar, carregarRascunho, aoRasc
 
   const set = <K extends keyof FormAlta>(k: K, v: FormAlta[K]) => setForm((f) => ({ ...f, [k]: v }));
   const alternar = <T,>(lista: T[], v: T) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
-  const temIbuprofeno = form.receita.some((i) => i.tag === "ibuprofeno");
+  const textoAlta = textoProntuario(form, hoje());
+  const [copiado, setCopiado] = useState(false);
+  async function copiarTexto() {
+    try {
+      await navigator.clipboard.writeText(textoAlta);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
+    } catch {
+      setAviso("Não foi possível copiar: selecione o texto e use Ctrl+C.");
+    }
+  }
 
   async function imprimir() {
     const origem = previewRef.current;
@@ -395,127 +406,130 @@ export default function ModalAlta({ paciente, aoFechar, carregarRascunho, aoRasc
               </div>
             </Secao>
 
-            <Secao titulo="Tipo de internação" dica="escolha uma">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {(Object.keys(ROTULOS.tipo) as TipoInternacao[]).map((t) => (
-                  <div key={t} className={t === "parto_normal" && form.tipo === t ? "rounded-lg ring-1 ring-humi-600" : ""}>
-                    <Opcao
-                      tipo="radio"
-                      marcado={form.tipo === t}
-                      aoClicar={() => setForm((f) => ({ ...f, tipo: f.tipo === t ? null : t, rafia: t === "parto_normal" ? f.rafia : null }))}
-                      rotulo={ROTULOS.tipo[t]}
-                      detalhe={
-                        t === "parto_normal"
-                          ? "Licença 120 dias (+ orientações se com rafia)"
-                          : t === "parto_cesareo"
-                            ? "Retirada de pontos + licença 120 dias"
-                            : "Histopatológico + atestado 14 dias"
-                      }
-                    />
-                    {t === "parto_normal" && form.tipo === t && (
-                      <div className="flex gap-2 px-3 pt-1 pb-2.5 pl-9">
-                        {(["sem", "com"] as const).map((r) => (
-                          <button
-                            key={r}
-                            type="button"
-                            aria-pressed={form.rafia === r}
-                            onClick={() => set("rafia", form.rafia === r ? null : r)}
-                            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${
-                              form.rafia === r ? "border-humi-650 bg-humi-150 text-humi-950" : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                            }`}
-                          >
-                            <span className={`h-3 w-3 rounded-full border-2 ${form.rafia === r ? "border-humi-650 bg-humi-650" : "border-slate-300"}`} />
-                            {r === "sem" ? "Sem rafia" : "Com rafia"}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+            <Secao titulo="A · Procedimento" dica="marca as opções do modelo do EnfGin — tudo pode ser desmarcado">
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(ROTULOS.procedimento) as Procedimento[]).map((p) => (
+                  <Pilula key={p} marcado={form.procedimento === p} aoClicar={() => setForm((f) => aplicarProcedimento(f, f.procedimento === p ? null : p))}>
+                    {ROTULOS.procedimento[p]}
+                  </Pilula>
                 ))}
               </div>
-            </Secao>
-
-            <Secao titulo="Condições" dica="marque todas que se aplicam">
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {(Object.keys(ROTULOS.condicao) as Condicao[]).map((c) => (
-                  <Opcao
-                    key={c}
-                    tipo="check"
-                    marcado={form.condicoes.includes(c)}
-                    aoClicar={() =>
-                      setForm((f) => {
-                        const condicoes = alternar(f.condicoes, c);
-                        // Alto risco: puerpério passa automaticamente para retorno no PNE-HUMI
-                        const puerperio = c === "alto_risco" && condicoes.includes(c) ? "pne_humi" : f.puerperio;
-                        return { ...f, condicoes, puerperio };
-                      })
-                    }
-                    rotulo={ROTULOS.condicao[c]}
-                    detalhe={ROTULOS.condicaoGera[c]}
-                  />
-                ))}
-              </div>
-            </Secao>
-
-            <Secao titulo="Receituário">
-              <div className="mb-4 grid gap-4 md:grid-cols-[1fr_auto]">
-                <div>
-                  <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Hemoglobina</p>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {(Object.keys(ROTULOS.hb) as FaixaHb[]).map((h) => (
-                      <Opcao
-                        key={h}
-                        tipo="radio"
-                        marcado={form.hb === h}
-                        aoClicar={() =>
-                          setForm((f) => ({ ...f, hb: h, receita: trocarItem(f.receita, ferroPorHb(h)) }))
-                        }
-                        rotulo={ROTULOS.hb[h]}
-                        detalhe={ROTULOS.hbGera[h]}
-                      />
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Alergia à dipirona?</p>
-                  <div className="flex gap-2">
-                    {[false, true].map((sim) => (
-                      <Opcao
-                        key={String(sim)}
-                        tipo="radio"
-                        marcado={form.alergiaDipirona === sim}
-                        aoClicar={() =>
-                          setForm((f) => ({ ...f, alergiaDipirona: sim, receita: trocarItem(f.receita, analgesico(sim)) }))
-                        }
-                        rotulo={sim ? "Sim" : "Não"}
-                        detalhe={sim ? "Paracetamol" : "Dipirona"}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <label className="mb-3 inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-slate-700">
+              <label className={`mt-3 inline-flex items-center gap-2 text-sm ${form.procedimento === "pos_caf" ? "text-slate-700" : "text-slate-400"}`}>
                 <input
                   type="checkbox"
-                  className="accent-humi-650"
-                  checked={temIbuprofeno}
-                  onChange={() =>
-                    set(
-                      "receita",
-                      temIbuprofeno ? form.receita.filter((i) => i.tag !== "ibuprofeno") : [...form.receita, ibuprofeno()]
-                    )
-                  }
+                  className="h-4 w-4 accent-humi-650"
+                  disabled={form.procedimento !== "pos_caf"}
+                  checked={form.posMenopausa}
+                  onChange={(e) => set("posMenopausa", e.target.checked)}
                 />
-                Incluir ibuprofeno (AINE)
+                Pós-menopausada <span className="text-xs">(só no Pós-CAF: acrescenta Ktriz Gino e Promestrieno)</span>
               </label>
-              <label className="mb-3 ml-5 inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-slate-700">
-                <input type="checkbox" className="accent-humi-650" checked={form.sinaisAlarme} onChange={(e) => set("sinaisAlarme", e.target.checked)} />
-                Orientações de alta – sinais de alarme
+            </Secao>
+
+            <Secao titulo="B · Receita de sintomáticos" dica="desmarque o que não vai na receita">
+              <label className="mb-3 inline-flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-humi-650"
+                  checked={form.alergiaDipirona}
+                  onChange={(e) => {
+                    const sim = e.target.checked;
+                    setForm((f) => ({ ...f, alergiaDipirona: sim, receita: trocarItem(f.receita, analgesico(sim)) }));
+                  }}
+                />
+                Alergia à dipirona → paracetamol
               </label>
+              <EditorItens itens={form.receita} aoMudar={(v) => set("receita", v)} comSelecao />
+            </Secao>
 
-              <EditorItens itens={form.receita} aoMudar={(v) => set("receita", v)} />
+            <Secao titulo="C · Atestado médico">
+              <div className="flex flex-wrap items-center gap-2">
+                <Pilula marcado={form.atestadoDias === null} aoClicar={() => set("atestadoDias", null)}>
+                  Sem atestado
+                </Pilula>
+                {DIAS_ATESTADO.map((d) => (
+                  <Pilula key={d} marcado={form.atestadoDias === d} aoClicar={() => set("atestadoDias", d)} estreita>
+                    <span className="num">{d}</span>
+                  </Pilula>
+                ))}
+                <span className="text-sm text-slate-600">dias</span>
+              </div>
+              {form.atestadoDias !== null && (
+                <div className="mt-3 grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)]">
+                  <Campo rotulo="CPF">
+                    <input
+                      className={`inp num ${form.cpf.trim() ? "" : "border-amber-300 bg-amber-50"}`}
+                      inputMode="numeric"
+                      placeholder="000.000.000-00"
+                      value={form.cpf}
+                      onChange={(e) => set("cpf", e.target.value)}
+                      onBlur={(e) => set("cpf", formatarCpf(e.target.value))}
+                    />
+                  </Campo>
+                  <div>
+                    <span className="mb-1 block text-xs font-medium text-slate-500">CID-10 (código ou palavra)</span>
+                    <BuscaCid valor={form.cid} aoMudar={(v) => set("cid", v)} />
+                  </div>
+                  <p className="num text-xs text-slate-600 sm:col-span-2">
+                    No texto: internada de {form.dataInternacao || "___"} a {dataEmissao}, alta em {dataEmissao} · {form.atestadoDias} dias de afastamento.
+                  </p>
+                </div>
+              )}
+            </Secao>
 
+            <Secao titulo="D · Antibiótico" dica="pode combinar; sai em 2 vias">
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(ANTIBIOTICOS) as AntibioticoPadrao[]).map((a) => (
+                  <Pilula key={a} marcado={form.antibioticos.includes(a)} aoClicar={() => set("antibioticos", alternar(form.antibioticos, a))} detalhe={ANTIBIOTICOS[a].resumo}>
+                    {ANTIBIOTICOS[a].nome}
+                  </Pilula>
+                ))}
+                <Pilula
+                  marcado={form.antibioticoLivre !== null}
+                  aoClicar={() => set("antibioticoLivre", form.antibioticoLivre ? null : novaFolhaParte("USO ORAL"))}
+                  tracejada
+                >
+                  Personalizado
+                </Pilula>
+              </div>
+              {form.antibioticoLivre && (
+                <div className="mt-3 rounded-xl border border-humi-300/70 bg-humi-50/60 p-3">
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className="text-xs font-bold text-humi-750">Via</span>
+                    <input
+                      list="vias-ccg"
+                      className="inp w-60 font-semibold uppercase"
+                      value={form.antibioticoLivre.via}
+                      onChange={(e) => form.antibioticoLivre && set("antibioticoLivre", { ...form.antibioticoLivre, via: e.target.value })}
+                    />
+                  </div>
+                  <EditorItens itens={form.antibioticoLivre.itens} aoMudar={(v) => form.antibioticoLivre && set("antibioticoLivre", { ...form.antibioticoLivre, itens: v })} />
+                </div>
+              )}
+            </Secao>
+
+            <Secao titulo="E · Encaminhamentos e orientações">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(Object.keys(ROTULOS.encaminhamento) as Encaminhamento[])
+                  .filter((e) => e !== "ptgi" || form.procedimento === "pos_caf")
+                  .map((e) => (
+                    <Opcao
+                      key={e}
+                      tipo="check"
+                      marcado={form.encaminhamentos.includes(e)}
+                      aoClicar={() => set("encaminhamentos", alternar(form.encaminhamentos, e))}
+                      rotulo={ROTULOS.encaminhamento[e]}
+                      detalhe={DETALHE_ENC[e](form.procedimento === "pos_caf")}
+                    />
+                  ))}
+              </div>
+            </Secao>
+
+            <Secao titulo="F · Medicações de uso contínuo" dica="opcional — marque as que a paciente usa">
+              <EditorItens itens={form.usoContinuo} aoMudar={(v) => set("usoContinuo", v)} comSelecao />
+            </Secao>
+
+            <Secao titulo="Outros receituários">
               {/* ===== Folhas à parte: uma por via ===== */}
               <ListaReceituarios
                 titulo="Medicamentos em folha à parte"
@@ -567,16 +581,6 @@ export default function ModalAlta({ paciente, aoFechar, carregarRascunho, aoRasc
                 </div>
               </div>
 
-              {/* ===== Antibióticos: 2 vias ===== */}
-              <ListaReceituarios
-                titulo="Antibióticos"
-                dica="cada receituário sai em 2 folhas idênticas"
-                rotulo="Antibiótico"
-                botao="+ Novo receituário de antibiótico"
-                lista={form.antibioticos}
-                aoMudar={(v) => set("antibioticos", v)}
-              />
-
               {/* ===== Controle especial: formulário oficial em 2 vias ===== */}
               <ListaReceituarios
                 titulo="Receituário de controle especial"
@@ -586,35 +590,6 @@ export default function ModalAlta({ paciente, aoFechar, carregarRascunho, aoRasc
                 lista={form.controleEspecial}
                 aoMudar={(v) => set("controleEspecial", v)}
               />
-            </Secao>
-
-            <Secao titulo="Planejamento familiar" dica="cada opção gera seu receituário">
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {(Object.keys(ROTULOS.planejamento) as Planejamento[]).map((p) => (
-                  <Opcao
-                    key={p}
-                    tipo="check"
-                    marcado={form.planejamento.includes(p)}
-                    aoClicar={() => set("planejamento", alternar(form.planejamento, p))}
-                    rotulo={ROTULOS.planejamento[p]}
-                  />
-                ))}
-              </div>
-            </Secao>
-
-            <Secao titulo="Acompanhamento do puerpério">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {(Object.keys(ROTULOS.puerperio) as Puerperio[]).map((p) => (
-                  <Opcao
-                    key={p}
-                    tipo="radio"
-                    marcado={form.puerperio === p}
-                    aoClicar={() => set("puerperio", form.puerperio === p ? null : p)}
-                    rotulo={ROTULOS.puerperio[p]}
-                    detalhe={p === "ubs" ? "Encaminhamento à UBS" : "Canhoto de marcação + encaminhamento ao PNE"}
-                  />
-                ))}
-              </div>
             </Secao>
           </div>
 
@@ -657,9 +632,24 @@ export default function ModalAlta({ paciente, aoFechar, carregarRascunho, aoRasc
                   </li>
                 ))}
               </ol>
-              {!form.tipo && (
-                <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                  Selecione o tipo de internação para gerar atestado e encaminhamentos.
+              {!form.procedimento ? (
+                <p className="mt-4 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700">
+                  ○ Escolha o procedimento para marcar os encaminhamentos e montar o texto da alta.
+                </p>
+              ) : (
+                <div className="mt-4 overflow-hidden rounded-lg border border-humi-300 bg-white">
+                  <div className="flex items-center gap-2 bg-humi-150 px-3 py-2">
+                    <b className="mr-auto text-xs text-humi-950">Texto da alta para o prontuário</b>
+                    <button onClick={copiarTexto} className="rounded-md bg-humi-600 px-3 py-1 text-xs font-semibold text-white hover:bg-humi-650">
+                      {copiado ? "✓ Copiado" : "Copiar"}
+                    </button>
+                  </div>
+                  <p className="px-3 py-2 text-[12.5px] leading-relaxed whitespace-pre-line text-humi-950 select-text">{textoAlta}</p>
+                </div>
+              )}
+              {form.atestadoDias !== null && (!form.cpf.trim() || !form.cid.trim()) && (
+                <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-warn-text">
+                  ⚠ Atestado sem {[!form.cpf.trim() && "CPF", !form.cid.trim() && "CID"].filter(Boolean).join(" e ")}: sai com espaço em branco.
                 </p>
               )}
             </div>
@@ -932,6 +922,55 @@ function SubTitulo({ titulo, dica }: { titulo: string; dica?: string }) {
   );
 }
 
+/** Botão de escolha (procedimento, dias, antibiótico). */
+function Pilula({
+  marcado,
+  aoClicar,
+  children,
+  detalhe,
+  estreita,
+  tracejada,
+}: {
+  marcado: boolean;
+  aoClicar: () => void;
+  children: React.ReactNode;
+  detalhe?: string;
+  estreita?: boolean;
+  tracejada?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={marcado}
+      onClick={aoClicar}
+      className={`min-h-11 rounded-lg border px-3 py-1.5 text-left text-sm transition ${estreita ? "min-w-13 text-center" : ""} ${
+        marcado
+          ? "border-humi-600 bg-humi-150 font-semibold text-humi-950 ring-1 ring-humi-600"
+          : `${tracejada ? "border-dashed border-humi-300 text-humi-650" : "border-slate-200 text-slate-700"} bg-white hover:border-humi-600/50 hover:bg-slate-50`
+      }`}
+    >
+      {marcado && !estreita && <span aria-hidden>✓ </span>}
+      {children}
+      {detalhe && <span className="block text-xs font-normal text-slate-600">{detalhe}</span>}
+    </button>
+  );
+}
+
+const DETALHE_ENC: Record<Encaminhamento, (caf: boolean) => string> = {
+  histopatologico: (caf) => (caf ? "Patologia do Dutra em 30 a 40 dias · PTGI" : "Patologia do Dutra em 40 dias"),
+  pontos: () => "Em 10 dias, com enfermagem (agendar)",
+  ptgi: () => "Em 20 dias (agendar no ambulatório)",
+  planejamento: () => "Só o encaminhamento",
+  humi: () => "Canhoto pré-preenchido",
+  dieta: () => "Modelo do EnfGin",
+};
+
+/** 12345678901 → 123.456.789-01 (deixa como está se não tiver 11 dígitos). */
+function formatarCpf(v: string) {
+  const d = v.replace(/\D/g, "");
+  return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : v.trim();
+}
+
 function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
     <label className="block">
@@ -978,7 +1017,7 @@ function Opcao({
   );
 }
 
-function EditorItens({ itens, aoMudar }: { itens: ItemReceita[]; aoMudar: (v: ItemReceita[]) => void }) {
+function EditorItens({ itens, aoMudar, comSelecao = false }: { itens: ItemReceita[]; aoMudar: (v: ItemReceita[]) => void; comSelecao?: boolean }) {
   const mudar = (uid: string, campo: "nome" | "quantidade" | "posologia", valor: string) =>
     aoMudar(itens.map((i) => (i.uid === uid ? { ...i, [campo]: valor } : i)));
   const mover = (idx: number, d: -1 | 1) => {
@@ -992,8 +1031,18 @@ function EditorItens({ itens, aoMudar }: { itens: ItemReceita[]; aoMudar: (v: It
   return (
     <div className="space-y-2">
       {itens.map((it, idx) => (
-        <div key={it.uid} className="group flex gap-2 rounded-lg border border-slate-200 bg-white p-2">
-          <span className="mt-2 w-5 shrink-0 text-center text-sm font-bold text-humi-650">{idx + 1}</span>
+        <div key={it.uid} className={`group flex gap-2 rounded-lg border bg-white p-2 ${comSelecao && it.ativo === false ? "border-slate-200 opacity-60" : "border-slate-200"}`}>
+          {comSelecao ? (
+            <input
+              type="checkbox"
+              aria-label={`Incluir ${it.nome || "item"}`}
+              className="mt-2.5 h-4 w-4 shrink-0 accent-humi-650"
+              checked={it.ativo !== false}
+              onChange={(e) => aoMudar(itens.map((i) => (i.uid === it.uid ? { ...i, ativo: e.target.checked } : i)))}
+            />
+          ) : (
+            <span className="mt-2 w-5 shrink-0 text-center text-sm font-bold text-humi-650">{idx + 1}</span>
+          )}
           <div className="grid flex-1 gap-1.5 sm:grid-cols-[1fr_120px]">
             <input className="inp font-medium" placeholder="Medicamento e concentração" value={it.nome} onChange={(e) => mudar(it.uid, "nome", e.target.value)} />
             <input className="inp" placeholder="Quantidade" value={it.quantidade} onChange={(e) => mudar(it.uid, "quantidade", e.target.value)} />

@@ -1,82 +1,125 @@
-import type { FaixaHb, FolhaParte, FormAlta, ItemReceita, Planejamento, ReceituarioLivre } from "./tipos";
+import type { AntibioticoPadrao, Encaminhamento, FolhaParte, FormAlta, ItemReceita, Procedimento, ReceituarioLivre } from "./tipos";
 
 /* ============================================================
- * Modelos de texto e regras de geração dos documentos de alta.
- * Todo texto clínico fica neste arquivo, para ajustar sem mexer no visual.
+ * Modelos de texto e regras de geração dos documentos de alta do CCG
+ * (modelos do EnfGin). Todo texto clínico fica neste arquivo, para
+ * ajustar sem mexer no visual.
  * ============================================================ */
 
 let contador = 0;
 export const novoUid = () => `i${Date.now().toString(36)}${(contador++).toString(36)}`;
 
-const item = (tag: ItemReceita["tag"], nome: string, quantidade: string, posologia: string): ItemReceita => ({
+const item = (tag: string | undefined, nome: string, quantidade: string, posologia: string, ativo = true): ItemReceita => ({
   uid: novoUid(),
   tag,
   nome,
   quantidade,
   posologia,
+  ativo,
 });
 
-export function ferroPorHb(hb: FaixaHb): ItemReceita {
-  return hb === "maior11"
-    ? item("ferro", "Sulfato Ferroso 40 mg", "90 comp", "Tomar 01 comprimido antes do almoço por 03 meses.")
-    : item(
-        "ferro",
-        "Sulfato Ferroso 40 mg",
-        "360 comp",
-        "Tomar 02 comprimidos 30min antes do almoço e 02 comprimidos 30min antes do jantar por 03 meses."
-      );
-}
+/* ------------------------- Receita de sintomáticos ------------------------- */
 
 export function analgesico(alergiaDipirona: boolean): ItemReceita {
   return alergiaDipirona
-    ? item("analgesico", "Paracetamol 750 mg", "01 caixa", "Tomar 01 comprimido de 6/6h, se dor ou febre.")
-    : item("analgesico", "Dipirona 1 g", "01 caixa", "Tomar 01 comprimido de 6/6h, se dor ou febre.");
+    ? item("analgesico", "Paracetamol 750 mg", "1 Caixa", "Tomar 1 comprimido via oral de 6/6h, se dor.")
+    : item("analgesico", "Dipirona 1 g", "1 Caixa", "Tomar 1 comprimido via oral de 6/6h, se dor.");
 }
 
-export const dimeticona = () =>
-  item("dimeticona", "Dimeticona 40 mg", "01 caixa", "Tomar 01 comprimido 8/8h, se gases.");
-
-export const ibuprofeno = () =>
-  item("ibuprofeno", "Ibuprofeno 600 mg", "06 comp", "Tomar 01 comprimido 12/12 horas por 03 dias.");
-
-export function receitaPadrao(hb: FaixaHb, alergiaDipirona: boolean): ItemReceita[] {
-  return [analgesico(alergiaDipirona), ferroPorHb(hb), dimeticona(), ibuprofeno()];
+export function receitaPadrao(alergiaDipirona: boolean): ItemReceita[] {
+  return [
+    analgesico(alergiaDipirona),
+    item("lactulose", "Lactulose", "1 Frasco", "Tomar 15 ml via oral de 8/8h, se constipação."),
+    item("simeticona", "Simeticona 75 mg/ml", "1 Frasco", "Tomar 50 gotas via oral de 8/8h, se gases."),
+    item("ondansetrona", "Ondansetrona 4 mg", "1 Caixa", "Tomar 1 comprimido via oral de 8/8h em caso de náuseas e vômitos."),
+    item("silicare", "Silicare tape", "1 un", "Aplicar sob ferida operatória após retirada dos pontos."),
+  ];
 }
 
-/** Troca o item marcado com `tag` mantendo a posição (ou acrescenta, se não houver). */
+/** Troca o item marcado com `tag` mantendo a posição e a caixa de seleção (ou acrescenta, se não houver). */
 export function trocarItem(lista: ItemReceita[], novo: ItemReceita): ItemReceita[] {
   const i = lista.findIndex((x) => x.tag === novo.tag);
   if (i === -1) return [...lista, novo];
   const copia = [...lista];
-  copia[i] = novo;
+  copia[i] = { ...novo, ativo: lista[i].ativo };
   return copia;
 }
 
-export function formInicial(p: {
-  nome: string;
-  prontuario: string;
-  dataInternacao?: string | null;
-}): FormAlta {
-  const di = p.dataInternacao ?? "";
+export const marcado = (i: ItemReceita) => i.ativo !== false && i.nome.trim() !== "";
+
+/* ------------------------- Antibióticos do modelo ------------------------- */
+
+export const ANTIBIOTICOS: Record<AntibioticoPadrao, { nome: string; quantidade: string; posologia: string; resumo: string }> = {
+  cefadroxila: { nome: "Cefadroxila 500 mg", quantidade: "10 comp", posologia: "Tomar 1 comprimido via oral de 12/12h por 5 dias.", resumo: "10 cp · 12/12h por 5 dias" },
+  cefalexina: { nome: "Cefalexina 500 mg", quantidade: "28 comp", posologia: "Tomar 1 comprimido via oral de 6/6h por 7 dias.", resumo: "28 cp · 6/6h por 7 dias" },
+  ciprofloxacino: { nome: "Ciprofloxacino 500 mg", quantidade: "14 comp", posologia: "Tomar 1 comprimido via oral de 12/12h por 7 dias.", resumo: "14 cp · 12/12h por 7 dias" },
+  metronidazol: { nome: "Metronidazol 250 mg", quantidade: "28 comp", posologia: "Tomar 2 comprimidos via oral de 12/12h por 7 dias.", resumo: "28 cp · 2 cp 12/12h por 7 dias" },
+};
+
+/* ------------------------- Uso contínuo (opcional) ------------------------- */
+
+/** Modelo de medicações de uso contínuo: começam desmarcadas; dose e horário editáveis. */
+export function usoContinuoPadrao(): ItemReceita[] {
+  const u = (tag: string, nome: string, posologia: string) => item(tag, nome, "Uso contínuo", posologia, false);
+  return [
+    u("levotiroxina", "Levotiroxina 100 mcg", "Tomar 1 comprimido via oral, 1 vez ao dia, pela manhã, em jejum (30 minutos antes do café da manhã)."),
+    u("anlodipino", "Anlodipino 10 mg", "Tomar 1 comprimido via oral, 1 vez ao dia, pela manhã (08:00)."),
+    u("losartana", "Losartana 50 mg", "Tomar 1 comprimido via oral de 12 em 12 horas (08:00 e 20:00)."),
+    u("metformina", "Metformina 850 mg", "Tomar 1 comprimido via oral após o café da manhã (08:00) e após o jantar (19:00)."),
+    u("dapagliflozina", "Dapagliflozina 10 mg", "Tomar 1 comprimido via oral pela manhã (07:30)."),
+    u("aas", "AAS 100 mg", "Tomar 1 comprimido via oral, 1 vez ao dia, após o almoço (12:00)."),
+  ];
+}
+
+/* ------------------------- Procedimentos (modelos do EnfGin) ------------------------- */
+
+/** O que cada procedimento já deixa marcado (tudo pode ser desmarcado). */
+export const PADRAO_PROCEDIMENTO: Record<Procedimento, { encaminhamentos: Encaminhamento[]; atestadoDias: number | null }> = {
+  geral: { encaminhamentos: ["pontos", "histopatologico", "dieta"], atestadoDias: null },
+  pos_caf: { encaminhamentos: ["ptgi", "histopatologico", "dieta"], atestadoDias: null },
+  histerectomia_abd: { encaminhamentos: ["pontos", "histopatologico", "humi", "dieta"], atestadoDias: 30 },
+  histerectomia_vag: { encaminhamentos: ["histopatologico", "dieta"], atestadoDias: null },
+  histeroscopia: { encaminhamentos: ["histopatologico", "dieta"], atestadoDias: null },
+};
+
+/** Ao escolher o procedimento: marca os encaminhamentos do modelo (mantém o planejamento familiar), o atestado
+ *  sugerido (se ainda não escolhido) e o Silicare só quando há pontos a retirar. */
+export function aplicarProcedimento(f: FormAlta, p: Procedimento | null): FormAlta {
+  if (!p) return { ...f, procedimento: null, posMenopausa: false };
+  const padrao = PADRAO_PROCEDIMENTO[p];
+  const encaminhamentos = [...padrao.encaminhamentos, ...(f.encaminhamentos.includes("planejamento") ? (["planejamento"] as const) : [])];
+  const comPontos = padrao.encaminhamentos.includes("pontos");
+  return {
+    ...f,
+    procedimento: p,
+    posMenopausa: p === "pos_caf" ? f.posMenopausa : false,
+    encaminhamentos,
+    atestadoDias: f.atestadoDias ?? padrao.atestadoDias,
+    receita: f.receita.map((i) => (i.tag === "silicare" ? { ...i, ativo: comPontos } : i)),
+  };
+}
+
+export function formInicial(p: { nome: string; prontuario: string; dataInternacao?: string | null }): FormAlta {
   return {
     nome: p.nome,
     prontuario: p.prontuario,
-    dataInternacao: di,
-    tipo: null,
-    condicoes: [],
-    hb: "maior11",
+    dataInternacao: p.dataInternacao ?? "",
+    procedimento: null,
+    posMenopausa: false,
     alergiaDipirona: false,
-    receita: receitaPadrao("maior11", false),
-    rafia: null,
-    folhasParte: [],
+    receita: receitaPadrao(false),
+    atestadoDias: null,
+    cpf: "",
+    cid: "",
     antibioticos: [],
+    antibioticoLivre: null,
+    encaminhamentos: [],
+    usoContinuo: usoContinuoPadrao(),
+    folhasParte: [],
+    livres: [],
     controleEspecial: [],
-    sinaisAlarme: true,
     destaques: [],
     evolucao: "",
-    planejamento: [],
-    puerperio: "ubs",
-    livres: [],
   };
 }
 
@@ -88,32 +131,45 @@ export const novaFolhaParte = (via = "USO ORAL"): FolhaParte => ({
 
 export const novoLivre = (): ReceituarioLivre => ({ uid: novoUid(), titulo: "", texto: "" });
 
-/** Converte rascunhos salvos em versões anteriores do formulário. */
+/** Converte rascunhos salvos em versões anteriores (inclusive o formulário obstétrico herdado do ALCON). */
 export function migrarForm(base: FormAlta, salvo: Record<string, unknown> | null): FormAlta {
   if (!salvo) return base;
-  const f = { ...base, ...salvo } as FormAlta & {
-    folhaParte?: { via: string; itens: ItemReceita[] };
-    receituarioLivre?: string;
-    dataParto?: string;
+  const s = salvo as Partial<FormAlta> & Record<string, unknown>;
+  const lista = <T,>(v: unknown, padrao: T[]): T[] => (Array.isArray(v) ? (v as T[]) : padrao);
+  const f: FormAlta = {
+    ...base,
+    procedimento: typeof s.procedimento === "string" ? (s.procedimento as Procedimento) : null,
+    posMenopausa: s.posMenopausa === true,
+    alergiaDipirona: s.alergiaDipirona === true,
+    // Receita do formato antigo (ferro, dimeticona, ibuprofeno) não serve: volta para a nova padrão
+    receita: typeof s.procedimento === "string" || Array.isArray(s.encaminhamentos) ? lista(s.receita, base.receita) : receitaPadrao(s.alergiaDipirona === true),
+    atestadoDias: typeof s.atestadoDias === "number" ? s.atestadoDias : null,
+    cpf: typeof s.cpf === "string" ? s.cpf : "",
+    cid: typeof s.cid === "string" ? s.cid : "",
+    antibioticos: lista<AntibioticoPadrao>(s.antibioticos, []).filter((a) => typeof a === "string" && a in ANTIBIOTICOS),
+    antibioticoLivre: s.antibioticoLivre && typeof s.antibioticoLivre === "object" ? (s.antibioticoLivre as FolhaParte) : null,
+    encaminhamentos: lista<Encaminhamento>(s.encaminhamentos, []),
+    usoContinuo: lista(s.usoContinuo, base.usoContinuo),
+    folhasParte: lista(s.folhasParte, []),
+    livres: lista(s.livres, []),
+    controleEspecial: lista(s.controleEspecial, []),
+    destaques: lista(s.destaques, []),
+    evolucao: typeof s.evolucao === "string" ? s.evolucao : "",
   };
-  if (!Array.isArray(f.folhasParte)) {
-    f.folhasParte = f.folhaParte?.itens?.length ? [{ uid: novoUid(), via: f.folhaParte.via, itens: f.folhaParte.itens }] : [];
-  }
-  if (!Array.isArray(f.livres)) {
-    f.livres = f.receituarioLivre?.trim() ? [{ uid: novoUid(), titulo: "", texto: f.receituarioLivre }] : [];
-  }
-  delete f.folhaParte;
-  delete f.receituarioLivre;
-  delete f.dataParto;
-  if (!Array.isArray(f.antibioticos)) f.antibioticos = [];
-  if (!Array.isArray(f.controleEspecial)) f.controleEspecial = [];
-  if (typeof f.sinaisAlarme !== "boolean") f.sinaisAlarme = true;
-  if (!Array.isArray(f.destaques)) f.destaques = [];
-  if (typeof f.evolucao !== "string") f.evolucao = "";
-  if (f.rafia === undefined) f.rafia = null;
-  // "DIU" antigo virou "DIU no HUMI"
-  f.planejamento = (f.planejamento ?? []).map((p) => ((p as string) === "diu" ? "diu_humi" : p)).filter((p) => p in PLANEJAMENTO);
+  // Antibióticos do formato antigo (lista de receituários) viram o personalizado
+  const antigos = Array.isArray(s.antibioticos) ? (s.antibioticos as unknown[]).filter((a): a is FolhaParte => !!a && typeof a === "object") : [];
+  if (antigos.length && !f.antibioticoLivre) f.antibioticoLivre = { ...antigos[0], itens: antigos.flatMap((a) => a.itens ?? []) };
   return f;
+}
+
+/* ------------------------- Datas ------------------------- */
+
+/** dd/mm/aaaa + n dias (fuso do navegador). Devolve "" se a data não for válida. */
+export function somarDias(br: string, n: number): string {
+  const m = br.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return "";
+  const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]) + n);
+  return d.toLocaleDateString("pt-BR");
 }
 
 /* ------------------------- Documentos ------------------------- */
@@ -121,7 +177,7 @@ export function migrarForm(base: FormAlta, salvo: Record<string, unknown> | null
 export type ItemImpresso = { nome: string; quantidade: string; posologia: string };
 
 export type Bloco =
-  | { t: "p"; texto: string; negrito?: boolean; italico?: boolean; centro?: boolean; grande?: boolean; sublinhado?: boolean; justificado?: boolean }
+  | { t: "p"; texto: string; negrito?: boolean; italico?: boolean; centro?: boolean; grande?: boolean; sublinhado?: boolean; justificado?: boolean; /** 11 pt, para folhas de orientação longas */ pequeno?: boolean }
   | { t: "via"; texto: string }
   | { t: "itens"; itens: ItemImpresso[] }
   | { t: "lista"; itens: string[] }
@@ -137,12 +193,14 @@ export type Documento =
       blocos: Bloco[];
       fecho?: string;
     }
-  | { kind: "canhoto"; id: string; rotulo: string }
+  | { kind: "canhoto"; id: string; rotulo: string; /** texto do canto esquerdo (o modelo original diz PUERPÉRIO) */ setor?: string }
   | { kind: "controle"; id: string; rotulo: string; via: string; itens: ItemImpresso[] }
   | { kind: "mrpa"; id: string; rotulo: string }
   | { kind: "glicemia"; id: string; rotulo: string };
 
+
 const RECEITUARIO = "RECEITUÁRIO MÉDICO";
+const HOJE = "[HOJE]"; // vira a data do dia na folha (sempre atual, mesmo em folhas editadas)
 
 const receita = (id: string, rotulo: string, blocos: Bloco[]): Documento => ({
   kind: "folha",
@@ -154,181 +212,45 @@ const receita = (id: string, rotulo: string, blocos: Bloco[]): Documento => ({
 });
 
 const destaque = (texto: string): Bloco => ({ t: "p", texto, negrito: true, italico: true, centro: true });
-
-const HISTOPATOLOGICO = receita("histopatologico", "Histopatológico", [
-  { t: "espaco" },
-  {
-    t: "p",
-    texto:
-      "RECEBER RESULTADO DE HISTOPATOLÓGICO NO SETOR DE PATOLOGIA DO HOSPITAL PRESIDENTE DUTRA (HOSPITAL DE ORIGEM) EM 40-60 DIAS APÓS O PROCEDIMENTO.",
-    negrito: true,
-    centro: true,
-    grande: true,
-  },
-  { t: "p", texto: "(LEVAR RG)", negrito: true, centro: true, grande: true },
-  { t: "p", texto: "TELEFONE PARA CONTATO: 2109-1054", negrito: true, centro: true },
-]);
-
-/** Encaminhamento à UBS de referência (puerpério). Também acompanha as opções de DIU. */
-const ENCAMINHAMENTO_UBS = receita("puerperio-ubs", "Encaminhamento UBS (puerpério)", [
-  { t: "espaco" },
-  destaque("ENCAMINHO À UNIDADE BÁSICA DE SAÚDE (UBS) DE REFERÊNCIA PARA ACOMPANHAMENTO PUERPERAL, CONFORME AGENDAMENTO PRÉVIO."),
-]);
-
-/** Solicitação de β-HCG (acompanha as duas opções de DIU). */
-const SOLICITACAO_BHCG = receita("bhcg", "Solicitação de β-HCG", [
-  { t: "p", texto: "SOLICITAÇÃO", negrito: true, centro: true },
-  { t: "espaco" },
-  destaque("SOLICITO DOSAGEM SÉRICA DE BETA-HCG"),
-  { t: "p", texto: "(Realizar dois dias antes do ambulatório para colocação de DIU)", italico: true, centro: true },
-]);
-
-/** Para todas as pacientes (pode ser desmarcado no formulário). */
-const SINAIS_ALARME = receita("sinais-alarme", "Orientações de alta – sinais de alarme", [
-  { t: "via", texto: "ORIENTAÇÕES DE ALTA - SINAIS DE ALARME" },
-  { t: "p", texto: "Retorno imediato ao pronto-atendimento obstétrico do HUMI em caso de:" },
-  {
-    t: "lista",
-    itens: [
-      "Febre (temperatura ≥ 37,8 °C);",
-      "Dor intensa, edema importante ou secreção purulenta na rafia perineal;",
-      "Sangramento vaginal aumentado;",
-      "Lóquios com odor fétido.",
-    ],
-  },
-]);
-
-/** Parto normal com rafia: orientações de higiene. */
-const ORIENTACOES_RAFIA = receita("orientacoes-rafia", "Orientações de alta (rafia)", [
-  { t: "p", texto: "ORIENTAÇÕES DE ALTA HOSPITALAR", negrito: true, centro: true },
-  { t: "espaco" },
-  { t: "p", texto: "1. CUIDADOS PUERPERAIS E COM A REGIÃO ÍNTIMA:", negrito: true },
-  {
-    t: "lista",
-    itens: [
-      "Cuidados puerperais, higiene íntima local e compressa fria em região vulvar 2x/dia.",
-      "Realizar higiene íntima local com água corrente e sabonete neutro após cada evacuação e a cada troca de absorvente, secando delicadamente com toalha limpa ou gaze, sem esfregar.",
-      "Trocar o absorvente externo com frequência (a cada 3 a 4 horas ou sempre que úmido). Não utilizar absorventes internos ou duchas vaginais.",
-      "Os pontos na região vulvar foram feitos com fio absorvível e são absorvidos/caem sozinhos em cerca de 10 a 20 dias (não é preciso retirar no posto, apenas avaliar na consulta puerperal em 7 a 10 dias).",
-    ],
-  },
-]);
-
-const PLANEJAMENTO: Record<Planejamento, Documento[]> = {
-  diu_humi: [
-    receita("diu-humi", "Encaminhamento DIU (HUMI)", [
-      { t: "espaco" },
-      destaque("ENCAMINHO AO AMBULATÓRIO DE DIU DO HUMI"),
-      { t: "lista", itens: ["TRAZER EXAME DE BETA-HCG NO MOMENTO DA CONSULTA."] },
-    ]),
-    SOLICITACAO_BHCG,
-    ENCAMINHAMENTO_UBS,
-  ],
-  diu_ubs: [
-    receita("diu-ubs", "Encaminhamento DIU (UBS)", [
-      { t: "espaco" },
-      destaque("ENCAMINHO AO AMBULATÓRIO DE DIU NA UNIDADE BÁSICA DE REFERÊNCIA"),
-      { t: "lista", itens: ["LEVAR EXAME DE BETA-HCG NO MOMENTO DA CONSULTA."] },
-    ]),
-    SOLICITACAO_BHCG,
-    ENCAMINHAMENTO_UBS,
-  ],
-  implanon: [
-    receita("implanon", "Encaminhamento Implanon (UBS)", [
-      { t: "espaco" },
-      destaque(
-        "ENCAMINHO A UNIDADE BÁSICA DE SAÚDE PARA ORIENTAÇÕES SOBRE PLANEJAMENTO FAMILIAR. PACIENTE COM INTERESSE EM COLOCAÇÃO DE IMPLANON."
-      ),
-    ]),
-  ],
-  laqueadura_realizada: [HISTOPATOLOGICO],
-  laqueadura_interesse: [
-    receita("laqueadura", "Encaminhamento laqueadura", [
-      { t: "espaco" },
-      destaque("ENCAMINHO AO AMBULATÓRIO DE PLANEJAMENTO FAMILIAR"),
-      destaque("(Laqueadura tubária)"),
-    ]),
-  ],
-  injetavel_trimestral: [
-    receita("inj-trimestral", "Injetável trimestral", [
-      { t: "via", texto: "INTRAMUSCULAR CONTÍNUO" },
-      {
-        t: "itens",
-        itens: [
-          {
-            nome: "Acetato de Medroxiprogesterona 150 mg/ml",
-            quantidade: "uso contínuo",
-            posologia: "Aplicar em glúteo, a cada 90 dias, sempre na mesma data. Iniciar 30 dias após o parto.",
-          },
-        ],
-      },
-    ]),
-  ],
-  injetavel_mensal: [
-    receita("inj-mensal", "Injetável mensal", [
-      { t: "via", texto: "INTRAMUSCULAR CONTÍNUO" },
-      {
-        t: "itens",
-        itens: [
-          {
-            nome: "Acetato de Medroxiprogesterona 50 mg",
-            quantidade: "uso contínuo",
-            posologia: "Aplicar em glúteo, a cada 30 dias, sempre na mesma data. Iniciar 30 dias após o procedimento.",
-          },
-        ],
-      },
-    ]),
-  ],
-  desogestrel: [
-    receita("desogestrel", "Desogestrel", [
-      { t: "via", texto: "USO ORAL" },
-      {
-        t: "itens",
-        itens: [
-          {
-            nome: "Desogestrel 75 mcg",
-            quantidade: "uso contínuo",
-            posologia:
-              "Tomar 1 comprimido 1 vez ao dia. Iniciar 40 dias após o parto, permanecer em uso durante o período da amamentação.",
-          },
-        ],
-      },
-    ]),
-  ],
-};
-
 const limpa = (i: ItemReceita): ItemImpresso => ({ nome: i.nome, quantidade: i.quantidade, posologia: i.posologia });
-const preenchido = (i: ItemReceita) => i.nome.trim() !== "";
+
+const ORIENTACOES_DIETA = [
+  "Aumentar gradualmente o consumo de fibras na alimentação. Priorizar frutas com maior teor de fibras, como mamão, ameixa, laranja com bagaço, kiwi, pera e maçã com casca.",
+  "Consumir verduras e legumes diariamente, preferencialmente em mais de uma refeição.",
+  "Incluir fontes de fibras como aveia, chia e linhaça. Preferir cereais e alimentos integrais, como arroz integral, aveia e pães integrais, conforme tolerância.",
+  "Aumentar a ingestão de água, distribuindo o consumo ao longo do dia. O aumento de fibras deve ser acompanhado de boa hidratação.",
+  "Evitar ou reduzir carne vermelha, priorizando peixe, frango, ovos e outras fontes de proteína.",
+  "Evitar leite e derivados, conforme orientação. Evitar temporariamente o feijão.",
+  "Reduzir o consumo de frituras, alimentos muito gordurosos, ultraprocessados e excesso de carboidratos refinados.",
+  "Evitar excesso de alimentos que podem favorecer a constipação, como arroz branco, massas e pães refinados, dando preferência às versões integrais.",
+  "Realizar deambulação/caminhadas diariamente.",
+];
 
 export function gerarDocumentos(f: FormAlta): Documento[] {
   const docs: Documento[] = [];
   const nome = f.nome.toUpperCase();
   const pront = f.prontuario;
-  // A alta é referente à data de internação: atestado e licença contam a partir dela.
-  const inicio = f.dataInternacao || "___/___/_____";
+  const caf = f.procedimento === "pos_caf";
+  const enc = new Set(f.encaminhamentos);
 
-  // 1. Receituário principal
-  const itens = f.receita.filter(preenchido);
-  if (itens.length) {
-    docs.push(receita("receita", "Receituário de alta", [{ t: "via", texto: "USO ORAL" }, { t: "itens", itens: itens.map(limpa) }]));
-  }
+  // 1. Receita de sintomáticos (só os itens marcados)
+  const itens = f.receita.filter(marcado);
+  if (itens.length) docs.push(receita("receita", "Receita de sintomáticos", [{ t: "itens", itens: itens.map(limpa) }]));
 
-  // 1b. Orientações de alta – sinais de alarme (todas as pacientes, por padrão)
-  if (f.sinaisAlarme) docs.push(SINAIS_ALARME);
-
-  // 2. Noripurum (Hb < 9)
-  if (f.hb === "menor9") {
+  // 1b. Pós-CAF em pós-menopausada: uso vaginal
+  if (caf && f.posMenopausa) {
     docs.push(
-      receita("noripurum", "Noripurum IV", [
-        { t: "via", texto: "USO INJETÁVEL" },
+      receita("caf-vaginal", "Pós-CAF · uso vaginal", [
+        { t: "via", texto: "USO VAGINAL" },
         {
           t: "itens",
           itens: [
+            { nome: "Ktriz Gino", quantidade: "1 tubo", posologia: "Usar 1 aplicador vaginal à noite, antes de dormir, por 6 dias." },
             {
-              nome: "Noripurum 20 mg/ml",
-              quantidade: "10 ampolas",
+              nome: "Promestrieno",
+              quantidade: "1 tubo",
               posologia:
-                "Fazer 02 ampolas (10 ml) + 200 ml SF 0,9%, IV, em 60-90 min.\nRepetir aplicação semanalmente. (Total de aplicações: 05)",
+                "Usar 1 aplicador vaginal à noite, antes de dormir, até o dia do retorno (não colocar o aplicador inteiro na vagina). Após este período, continuar usando 3 vezes por semana (às segundas, quartas e quintas) até completar 2 meses da cirurgia.",
             },
           ],
         },
@@ -336,81 +258,15 @@ export function gerarDocumentos(f: FormAlta): Documento[] {
     );
   }
 
-  // 3. Folhas à parte (uma por via)
-  f.folhasParte.forEach((fp, i) => {
-    const itens = fp.itens.filter(preenchido);
-    if (!itens.length) return;
-    const via = (fp.via || "USO ORAL").toUpperCase();
-    docs.push(receita(`folha-parte-${i}`, `Folha à parte · ${via}`, [{ t: "via", texto: via }, { t: "itens", itens: itens.map(limpa) }]));
-  });
-
-  // 3b. Antibióticos: cada receituário sai em 2 folhas idênticas
-  f.antibioticos.forEach((fp, i) => {
-    const itens = fp.itens.filter(preenchido);
-    if (!itens.length) return;
-    const via = (fp.via || "USO ORAL").toUpperCase();
-    [1, 2].forEach((n) =>
-      docs.push(
-        receita(`antibiotico-${i}-${n}`, `Antibiótico · ${via} (${n}/2)`, [{ t: "via", texto: via }, { t: "itens", itens: itens.map(limpa) }])
-      )
-    );
-  });
-
-  // 3c. Controle especial: formulário oficial, 2 folhas idênticas por receituário
-  f.controleEspecial.forEach((fp, i) => {
-    const itens = fp.itens.filter(preenchido);
-    if (!itens.length) return;
-    const via = (fp.via || "USO ORAL").toUpperCase();
-    [1, 2].forEach((n) =>
-      docs.push({ kind: "controle", id: `controle-${i}-${n}`, rotulo: `Controle especial · ${via} (${n}/2)`, via, itens: itens.map(limpa) })
-    );
-  });
-
-  // 4. Tipo de internação
-  if (f.tipo === "parto_normal" || f.tipo === "parto_cesareo") {
+  // 2. Atestado médico (dias + CID)
+  if (f.atestadoDias) {
+    const cpf = f.cpf.trim() || "___.___.___-__";
+    const internacao = f.dataInternacao || "___/___/_____";
+    const cid = f.cid.trim().split(" ")[0] || "________";
     docs.push({
       kind: "folha",
-      id: "licenca",
-      rotulo: "Licença-maternidade (120 dias)",
-      titulo: "ATESTADO DE LICENÇA MATERNIDADE",
-      mostrarNome: false,
-      blocos: [
-        { t: "espaco" },
-        {
-          t: "p",
-          justificado: true,
-          texto: `ATESTO PARA OS DEVIDOS FINS QUE A SRA. ${nome}, REGISTRO HOSPITALAR Nº ${pront}, DEVERÁ AFASTAR-SE DO TRABALHO POR UM PERÍODO DE 120 (CENTO E VINTE) DIAS A PARTIR DE **${inicio}** DE CONFORMIDADE COM O QUE DISPÕE O PARÁGRAFO 1º DO ART. 392 DA CONSOLIDAÇÃO DAS LEIS DO TRABALHO E O ART. 3º E DECRETO Nº 75.207/75.`,
-        },
-      ],
-    });
-    // Retirada de pontos: só na cesárea (no parto normal, a rafia usa fio absorvível)
-    if (f.tipo === "parto_cesareo") {
-      docs.push({
-        kind: "folha",
-        id: "pontos",
-        rotulo: "Encaminhamento retirada de pontos",
-        titulo: "ENCAMINHAMENTO À UNIDADE BÁSICA DE SAÚDE",
-        mostrarNome: true,
-        blocos: [
-          { t: "espaco" },
-          {
-            t: "p",
-            justificado: true,
-            texto:
-              "ENCAMINHO PACIENTE EM PUERPÉRIO PARA ACOMPANHAMENTO NA ATENÇÃO PRIMÁRIA À SAÚDE PARA RETIRADA DE PONTOS CIRÚRGICOS ENTRE 7 A 14 DIAS APÓS O PARTO.",
-          },
-        ],
-        fecho: "ATENCIOSAMENTE,",
-      });
-    }
-    if (f.tipo === "parto_normal" && f.rafia === "com") docs.push(ORIENTACOES_RAFIA);
-  }
-
-  if (f.tipo === "abortamento" || f.tipo === "amiu") {
-    docs.push({
-      kind: "folha",
-      id: "atestado14",
-      rotulo: "Atestado 14 dias",
+      id: "atestado",
+      rotulo: `Atestado médico · ${f.atestadoDias} dias`,
       titulo: "ATESTADO MÉDICO",
       mostrarNome: false,
       blocos: [
@@ -418,61 +274,103 @@ export function gerarDocumentos(f: FormAlta): Documento[] {
         {
           t: "p",
           justificado: true,
-          texto: `ATESTO PARA OS DEVIDOS FINS QUE A SRA. ${nome}, REGISTRO HOSPITALAR Nº ${pront}, NECESSITA DE AFASTAMENTO DE SUAS ATIVIDADES LABORAIS POR 14 (QUATORZE) DIAS A PARTIR DE **${inicio}**, EM CONFORMIDADE COM O QUE DISPÕE O ART. 395 DA CONSOLIDAÇÃO DAS LEIS DO TRABALHO.`,
+          texto: `ATESTO PARA FINS TRABALHISTAS QUE **${nome}**, CPF: ${cpf}, DE REGISTRO HOSPITALAR Nº ${pront}, ESTEVE INTERNADA NESTA UNIDADE DE SAÚDE DO DIA ${internacao} AO DIA ${HOJE}, TENDO ALTA MÉDICA HOSPITALAR NA DATA ${HOJE}. NECESSITANDO DE **${f.atestadoDias} DIAS** DE AFASTAMENTO DE SUAS ATIVIDADES LABORAIS DEVIDO A AGRAVO DE SAÚDE E NECESSIDADE DE RECUPERAÇÃO.`,
         },
+        { t: "espaco" },
+        { t: "p", texto: `CID-10: **${cid}**` },
       ],
     });
-    docs.push(HISTOPATOLOGICO);
   }
 
-  // 5. Condições
-  const c = new Set(f.condicoes);
-  if (c.has("dmg")) {
-    docs.push(
-      receita("totg", "TOTG 75g", [
-        { t: "p", texto: "SOLICITO", negrito: true, italico: true, centro: true, grande: true },
-        { t: "p", texto: "1. TOTG 75g", negrito: true },
-        { t: "lista", itens: ["Glicemia em jejum", "1 hora após dextrosol", "2 horas após dextrosol"] },
-        { t: "espaco" },
-        { t: "p", texto: "REALIZAR 6 SEMANAS APÓS O PARTO", negrito: true, sublinhado: true },
-      ])
-    );
+  // 3. Antibióticos do modelo + personalizado: cada receituário sai em 2 folhas idênticas
+  const abPadrao = f.antibioticos.map((a) => ANTIBIOTICOS[a]).filter(Boolean);
+  const livre = f.antibioticoLivre;
+  const livreItens = livre ? livre.itens.filter(marcado) : [];
+  const viaLivre = (livre?.via || "USO ORAL").toUpperCase();
+  const grupos: { via: string; itens: ItemImpresso[] }[] = [];
+  if (abPadrao.length) grupos.push({ via: "USO ORAL", itens: abPadrao.map(({ nome, quantidade, posologia }) => ({ nome, quantidade, posologia })) });
+  if (livreItens.length) {
+    const g = grupos.find((x) => x.via === viaLivre);
+    if (g) g.itens.push(...livreItens.map(limpa));
+    else grupos.push({ via: viaLivre, itens: livreItens.map(limpa) });
   }
-  if (c.has("sifilis")) {
+  grupos.forEach((g, i) =>
+    [1, 2].forEach((n) => docs.push(receita(`antibiotico-${i}-${n}`, `Antibiótico · ${g.via} (${n}/2)`, [{ t: "via", texto: g.via }, { t: "itens", itens: g.itens }])))
+  );
+
+  // 4. Uso contínuo (opcional)
+  const continuo = f.usoContinuo.filter(marcado);
+  if (continuo.length) {
+    docs.push(receita("uso-continuo", "Medicações de uso contínuo", [{ t: "via", texto: "USO ORAL (USO CONTÍNUO)" }, { t: "itens", itens: continuo.map(limpa) }]));
+  }
+
+  // 5. Encaminhamentos e orientações
+  if (enc.has("histopatologico")) {
     docs.push(
-      receita("sifilis", "Penicilina benzatina", [
-        { t: "via", texto: "USO INTRAMUSCULAR" },
+      receita("histopatologico", "Histopatológico", [
+        { t: "espaco" },
         {
           t: "p",
-          texto:
-            "1. BENZILPENICILINA BENZATINA 1.200.000 UI 4 ML (300.000 UI/ML) – ADMINISTRAR UMA DOSE A CADA SEMANA, SEGUINDO A PROGRAMAÇÃO:",
+          texto: caf
+            ? "BUSCAR RESULTADO DE HISTOPATOLÓGICO (BIÓPSIA) NO SETOR DE PATOLOGIA DO HOSPITAL PRESIDENTE DUTRA EM 30 A 40 DIAS E LEVAR EM CONSULTA MÉDICA NO AMBULATÓRIO DE PTGI (AGENDAR NO AMBULATÓRIO)."
+            : "BUSCAR RESULTADO DE HISTOPATOLÓGICO NO SETOR DE PATOLOGIA DO HOSPITAL PRESIDENTE DUTRA EM 40 DIAS E LEVAR EM CONSULTA MÉDICA NO AMBULATÓRIO DE PÓS-OPERATÓRIO (NECESSITA DE AGENDAMENTO).",
+          negrito: true,
+          centro: true,
+          grande: true,
         },
-        { t: "espaco" },
-        { t: "p", texto: "1ª DOSE: ____/____/______" },
-        { t: "p", texto: "2ª DOSE: ____/____/______" },
-        { t: "p", texto: "3ª DOSE: ____/____/______" },
+        { t: "p", texto: "(LEVAR RG)", negrito: true, centro: true, grande: true },
+        { t: "p", texto: "TELEFONE PARA CONTATO: 2109-1054", negrito: true, centro: true },
       ])
     );
   }
-
-  // 6. Planejamento familiar (sem repetir documentos)
-  for (const p of f.planejamento) for (const d of PLANEJAMENTO[p] ?? []) docs.push(d);
-
-  // 7. Puerpério
-  if (f.puerperio === "ubs") docs.push(ENCAMINHAMENTO_UBS);
-  if (f.puerperio === "pne_humi") {
+  if (enc.has("pontos")) {
     docs.push(
-      receita("puerperio-pne", "Encaminhamento PNE-HUMI", [
+      receita("pontos", "Retirada de pontos (pós-op)", [
         { t: "espaco" },
-        destaque(
-          "ENCAMINHO AO AMBULATÓRIO DE PUERPÉRIO ESPECIALIZADO (SETOR DO PNE-HUMI), CONFORME AGENDAMENTO PRÉVIO."
-        ),
+        destaque("ENCAMINHO AO AMBULATÓRIO DE PÓS-OPERATÓRIO PARA RETIRADA DE PONTOS EM 10 DIAS."),
+        { t: "p", texto: "RETORNO COM ENFERMAGEM — NECESSITA AGENDAR.", negrito: true, centro: true },
       ])
     );
   }
-  if (c.has("alto_risco") || f.puerperio === "pne_humi") {
-    docs.push({ kind: "canhoto", id: "canhoto", rotulo: "Canhoto de marcação HUMI" });
+  if (enc.has("ptgi") && caf) {
+    docs.push(
+      receita("ptgi", "Retorno no ambulatório de PTGI", [
+        { t: "espaco" },
+        destaque("ENCAMINHO AO AMBULATÓRIO DE PTGI PARA RETORNO EM 20 DIAS."),
+        { t: "p", texto: "AGENDAR NO AMBULATÓRIO.", negrito: true, centro: true },
+      ])
+    );
   }
+  if (enc.has("planejamento")) {
+    docs.push(receita("planejamento", "Planejamento familiar", [{ t: "espaco" }, destaque("ENCAMINHO AO AMBULATÓRIO DE PLANEJAMENTO FAMILIAR.")]));
+  }
+  if (enc.has("humi")) docs.push({ kind: "canhoto", id: "canhoto", rotulo: "Canhoto de marcação HUMI", setor: "PÓS-OP" });
+  if (enc.has("dieta")) {
+    docs.push({
+      kind: "folha",
+      id: "dieta",
+      rotulo: "Orientações dietéticas e comportamentais",
+      titulo: "ORIENTAÇÕES DIETÉTICAS E COMPORTAMENTAIS",
+      mostrarNome: true,
+      blocos: ORIENTACOES_DIETA.map((t) => ({ t: "p", texto: `* ${t}`, justificado: true, pequeno: true }) as Bloco),
+    });
+  }
+
+  // 6. Folhas à parte (uma por via)
+  f.folhasParte.forEach((fp, i) => {
+    const its = fp.itens.filter(marcado);
+    if (!its.length) return;
+    const via = (fp.via || "USO ORAL").toUpperCase();
+    docs.push(receita(`folha-parte-${i}`, `Folha à parte · ${via}`, [{ t: "via", texto: via }, { t: "itens", itens: its.map(limpa) }]));
+  });
+
+  // 7. Controle especial: formulário oficial, 2 folhas idênticas por receituário
+  f.controleEspecial.forEach((fp, i) => {
+    const its = fp.itens.filter(marcado);
+    if (!its.length) return;
+    const via = (fp.via || "USO ORAL").toUpperCase();
+    [1, 2].forEach((n) => docs.push({ kind: "controle", id: `controle-${i}-${n}`, rotulo: `Controle especial · ${via} (${n}/2)`, via, itens: its.map(limpa) }));
+  });
 
   // 8. Receituários livres (título opcional + texto)
   f.livres.forEach((l, i) => {
@@ -483,13 +381,63 @@ export function gerarDocumentos(f: FormAlta): Documento[] {
     docs.push(receita(`livre-${i}`, l.titulo.trim() ? `Receituário livre · ${l.titulo.trim()}` : "Receituário livre", blocos));
   });
 
-  // 9. Folhas próprias (MRPA / glicemia)
-  if (c.has("has")) docs.push({ kind: "mrpa", id: "mrpa", rotulo: "MRPA" });
-  if (c.has("dm2")) docs.push({ kind: "glicemia", id: "glicemia", rotulo: "Mapa de glicemia" });
+  return docs;
+}
 
-  // Remove duplicados (ex.: histopatológico por abortamento + laqueadura)
-  const vistos = new Set<string>();
-  return docs.filter((d) => (vistos.has(d.id) ? false : (vistos.add(d.id), true)));
+/* ------------------------- Texto da alta para o prontuário ------------------------- */
+
+/** Monta o texto da alta (modelo do EnfGin do procedimento), conforme as opções marcadas. Para copiar no prontuário. */
+export function textoProntuario(f: FormAlta, dataAlta: string): string {
+  if (!f.procedimento) return "";
+  const enc = new Set(f.encaminhamentos);
+  const atestado = f.atestadoDias ? `- Forneço atestado médico de ${f.atestadoDias} dias` : "- Forneço atestado médico";
+  const L: string[] = [];
+  const histo40 =
+    "- Oriento buscar resultado de histopatológico em setor de patologia do Dutra em 40 dias e levar em consulta médica no ambulatório de pós-operatório (NECESSITA DE AGENDAMENTO)";
+  switch (f.procedimento) {
+    case "geral":
+      L.push("- Alta hospitalar com receita de sintomáticos", atestado, "- Oriento sobre cuidados pós-operatórios e retorno gradual às atividades diárias");
+      if (enc.has("pontos")) L.push("- Oriento retorno ao ambulatório para retirada de pontos em 10 dias (RETORNO COM ENFERMAGEM - NECESSITA AGENDAR)");
+      if (enc.has("histopatologico"))
+        L.push("- Oriento buscar resultado de histopatológico em setor de patologia do Dutra em 40 dias e levar em consulta médica no ambulatório de pós-operatório");
+      L.push("- Retorno ao HUMI em caso de intercorrências");
+      break;
+    case "pos_caf": {
+      const retorno = somarDias(dataAlta, 20) || "xx/xx/xxxx";
+      L.push(
+        "- Alta hospitalar com receita de sintomáticos",
+        atestado,
+        "- Orientado sobre cuidados pós-operatórios e retorno gradual às atividades diárias: não realizar atividades diárias por 15 dias (sem cozinhar, lavar roupa e atividades diárias com esforço físico como abaixar-se, faxinar)",
+        "- Orientado abstinência sexual por 45 dias (importante, não pode ter relação sexual)",
+        "- Orientado sobre secreção e saída do gel férrico (pontos pretos), se sangramento retornar imediato"
+      );
+      if (enc.has("ptgi")) L.push(`- Oriento retorno em 20 dias (${retorno}) - ambulatório de PTGI (AGENDAR NO AMBULATÓRIO)`);
+      if (enc.has("histopatologico"))
+        L.push("- Oriento buscar resultado de histopatológico (biópsia) em setor de patologia do Dutra em 30 a 40 dias e levar em consulta médica no ambulatório de PTGI (AGENDAR NO AMBULATÓRIO)");
+      L.push("- Retorno ao Hospital Universitário Unidade Materno Infantil (HUMI) em caso de intercorrências.");
+      if (f.posMenopausa)
+        L.push(
+          "- Prescrevo Ktriz Gino - Usar 1 aplicador vaginal à noite, antes de dormir, por 6 dias",
+          "- Prescrevo Promestrieno - Usar 1 aplicador vaginal à noite, antes de dormir, até o dia do retorno (não colocar o aplicador inteiro na vagina). Após este período, continuar usando 3 vezes por semana (às segundas, quartas e quintas) até completar 2 meses da cirurgia."
+        );
+      break;
+    }
+    case "histerectomia_abd":
+      L.push("- ALTA hospitalar com receita de sintomáticos", atestado, "- Oriento sobre cuidados pós-operatórios e retorno gradual às atividades diárias");
+      if (enc.has("pontos")) L.push("- Oriento retorno ao ambulatório de pós operatório para retirada de pontos em 10 dias (RETORNO COM ENFERMAGEM - NECESSITA AGENDAR)");
+      if (enc.has("histopatologico")) L.push(histo40);
+      L.push("- Retorno ao HUMI em caso de intercorrências");
+      if (enc.has("humi")) L.push("- Encaminhamento ao ambulatório do hospital");
+      break;
+    case "histerectomia_vag":
+    case "histeroscopia":
+      L.push("- Alta hospitalar com receita de sintomáticos", atestado, "- Oriento sobre cuidados pós-operatórios e retorno gradual às atividades diárias");
+      if (enc.has("histopatologico")) L.push(histo40);
+      L.push("- Retorno ao HUMI em caso de intercorrências");
+      break;
+  }
+  if (enc.has("planejamento")) L.push("- Encaminhamento ao ambulatório de planejamento familiar");
+  return L.join("\n");
 }
 
 /** Data de hoje em dd/mm/aaaa (fuso do navegador). */

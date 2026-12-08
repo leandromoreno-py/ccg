@@ -168,12 +168,18 @@ export function ajustarTracejados(raiz: HTMLElement | null) {
   });
 }
 
-/** Texto com trechos **em negrito**. */
+/** Texto com trechos **em negrito** e [HOJE] (data do dia, preenchida na hora de mostrar, como no rodapé). */
 function Rico({ texto }: { texto: string }) {
   return (
     <>
-      {texto.split(/(\*\*[^*]+\*\*)/g).map((parte, i) =>
-        parte.startsWith("**") ? <strong key={i}>{parte.slice(2, -2)}</strong> : <Fragment key={i}>{parte}</Fragment>
+      {texto.split(/(\*\*[^*]+\*\*|\[HOJE\])/g).map((parte, i) =>
+        parte === "[HOJE]" ? (
+          <span key={i} data-hoje="" />
+        ) : parte.startsWith("**") ? (
+          <strong key={i}>{parte.slice(2, -2)}</strong>
+        ) : (
+          <Fragment key={i}>{parte}</Fragment>
+        )
       )}
     </>
   );
@@ -222,6 +228,7 @@ function BlocoView({ b }: { b: Bloco }) {
         b.centro && "text-center",
         b.justificado && "text-justify",
         b.grande && "doc-grande",
+        b.pequeno && "doc-pequeno",
         b.sublinhado && "underline",
       ]
         .filter(Boolean)
@@ -261,7 +268,7 @@ function DocumentoView({ doc, dados, editavel }: { doc: Documento; dados: Dados;
     return (
       <div className="doc">
         <div className="humi" {...editar}>
-          <span className="humi-t" style={{ left: "0.07in", top: "0.3in" }}>PUERPÉRIO</span>
+          <span className="humi-t" style={{ left: "0.07in", top: "0.3in" }}>{doc.setor ?? "PUERPÉRIO"}</span>
           <img src={arquivo("/instituicao/ufma-hospital.png")} alt="UFMA · Hospital Universitário" className="humi-img" style={{ left: "1.09in", top: "0.13in", width: "1.1in", height: "0.53in" }} />
           <span className="humi-t" style={{ left: "2.18in", top: "0.05in", lineHeight: "0.255in" }}>
             MARCAÇÃO NO

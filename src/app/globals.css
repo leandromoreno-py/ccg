@@ -66,6 +66,7 @@ body {
 .doc-poso { white-space: pre-line; }
 .doc-p { margin-bottom: 6px; white-space: pre-line; }
 .doc-grande { font-size: 14pt; line-height: 1.4; }
+.doc-pequeno { font-size: 11pt; line-height: 1.35; margin-bottom: 5px; }
 .doc-lista { list-style: "- "; padding-left: 28px; margin: 6px 0 8px; }
 .doc-espaco { height: 18px; }
 .doc-rod { text-align: center; font-style: italic; font-size: 8.5pt; font-family: Calibri, Carlito, Arial, sans-serif; }
