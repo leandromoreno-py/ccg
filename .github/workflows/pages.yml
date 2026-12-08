@@ -32,7 +32,7 @@ jobs:
           # Valores públicos por natureza (URL do projeto e chave publishable).
           # A proteção dos dados é feita pelo RLS do Supabase.
           NEXT_PUBLIC_SUPABASE_URL: https://dxtwxwvxalifmpjrnpcp.supabase.co
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: CHAVE_PUBLISHABLE_DO_CCG
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_702Pdk_-Ywo9EfVB10gkgw_92GL2Xhv
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out
