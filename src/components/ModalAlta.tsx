@@ -374,7 +374,7 @@ export default function ModalAlta({ paciente, aoFechar, carregarRascunho, aoRasc
           />
         </div>
       ) : etapa === "form" ? (
-        <div className={`grid h-full ${celular ? "grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]" : "lg:grid-cols-[minmax(0,1fr)_320px]"}`}>
+        <div className={`grid h-full ${celular ? "grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]" : "grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[minmax(0,1fr)]"}`}>
           {/* ===== Formulário ===== */}
           <div className={`space-y-5 overflow-y-auto ${celular ? "px-3 py-4" : "px-6 py-5"}`}>
             <datalist id="vias-ccg">
@@ -595,7 +595,7 @@ export default function ModalAlta({ paciente, aoFechar, carregarRascunho, aoRasc
 
           {/* ===== Resumo lateral ===== */}
           <aside
-            className={`flex flex-col border-t border-slate-200 bg-humi-50 ${celular ? "" : "lg:border-t-0 lg:border-l"}`}
+            className={`flex min-h-0 flex-col border-t border-slate-200 bg-humi-50 ${celular ? "" : "lg:border-t-0 lg:border-l"}`}
           >
             {celular && (
               <div className="flex items-center gap-2 px-3 py-2">
@@ -616,7 +616,7 @@ export default function ModalAlta({ paciente, aoFechar, carregarRascunho, aoRasc
                 </button>
               </div>
             )}
-            <div className={celular ? (resumoAberto ? "max-h-[45vh] overflow-y-auto border-t border-humi-150" : "hidden") : "flex min-h-0 flex-1 flex-col"}>
+            <div className={celular ? (resumoAberto ? "max-h-[45vh] overflow-y-auto border-t border-humi-150" : "hidden") : "flex min-h-0 flex-1 flex-col max-lg:max-h-[35vh]"}>
             <div className={`flex-1 overflow-y-auto ${celular ? "px-4 py-3" : "px-5 py-5"}`}>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-humi-650">Serão gerados</p>
               <p className="mb-4 text-sm text-slate-600">
