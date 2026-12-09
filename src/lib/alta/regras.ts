@@ -325,10 +325,11 @@ export function gerarDocumentos(f: FormAlta): Documento[] {
   }
   if (enc.has("pontos")) {
     docs.push(
-      receita("pontos", "Retirada de pontos (pós-op)", [
+      // Duas folhas: o encaminhamento ao ambulatório de pós-op e o da retirada de pontos com a enfermagem
+      receita("pos-op", "Ambulatório de pós-operatório", [{ t: "espaco" }, destaque("ENCAMINHO AO AMBULATÓRIO DE PÓS-OPERATÓRIO. NECESSITA AGENDAR.")]),
+      receita("pontos", "Retirada de pontos (10 dias)", [
         { t: "espaco" },
-        destaque("ENCAMINHO AO AMBULATÓRIO DE PÓS-OPERATÓRIO PARA RETIRADA DE PONTOS EM 10 DIAS."),
-        { t: "p", texto: "RETORNO COM ENFERMAGEM — NECESSITA AGENDAR.", negrito: true, centro: true },
+        destaque("ENCAMINHO AO AMBULATÓRIO PARA RETIRADA DE PONTOS EM 10 DIAS. RETORNO COM ENFERMAGEM — NECESSITA AGENDAR."),
       ])
     );
   }

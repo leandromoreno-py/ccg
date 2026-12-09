@@ -958,7 +958,7 @@ function Pilula({
 
 const DETALHE_ENC: Record<Encaminhamento, (caf: boolean) => string> = {
   histopatologico: (caf) => (caf ? "Patologia do Dutra em 30 a 40 dias · PTGI" : "Patologia do Dutra em 40 dias"),
-  pontos: () => "Em 10 dias, com enfermagem (agendar)",
+  pontos: () => "2 folhas: pós-op + retirada de pontos em 10 dias",
   ptgi: () => "Em 20 dias (agendar no ambulatório)",
   planejamento: () => "Só o encaminhamento",
   humi: () => "Canhoto pré-preenchido",
