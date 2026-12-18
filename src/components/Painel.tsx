@@ -1,5 +1,9 @@
 "use client";
 
+import type { Sessao } from "./acesso/Acesso";
+import { ModalHistorico, ModalUsuarios } from "./acesso/PainelAdmin";
+import { TEMAS } from "./acesso/tema";
+import { ESQUEMA } from "@/lib/supabase/env";
 import { arquivo } from "@/lib/caminho";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -48,6 +52,7 @@ export default function Painel({
   categoriasIniciais = [],
   responsaveisIniciais = [],
   divisaoInicial = {},
+  sessao,
 }: {
   pacientesIniciais: Paciente[];
   erroInicial: string | null;
@@ -57,7 +62,10 @@ export default function Painel({
   categoriasIniciais?: Categoria[];
   responsaveisIniciais?: Responsavel[];
   divisaoInicial?: Divisao;
+  /** Quem entrou (login unificado); ausente na demonstração */
+  sessao?: Sessao;
 }) {
+  const [equipe, setEquipe] = useState<null | "usuarios" | "historico">(null);
   const [pacientes, setPacientes] = useState(pacientesIniciais);
   const [selecionado, setSelecionado] = useState<Paciente | null>(null);
   const [admitindo, setAdmitindo] = useState<null | "admissao" | "renovacao">(null);
@@ -143,10 +151,10 @@ export default function Painel({
     };
     const canal = supabase
       .channel("pacientes-ao-vivo")
-      .on("postgres_changes", { event: "*", schema: "public", table: "pacientes" }, atualizar)
-      .on("postgres_changes", { event: "*", schema: "public", table: "responsaveis" }, () => carregarDivisao())
-      .on("postgres_changes", { event: "*", schema: "public", table: "divisao_leitos" }, () => carregarDivisao())
-      .on("postgres_changes", { event: "*", schema: "public", table: "categorias" }, () => carregarDivisao())
+      .on("postgres_changes", { event: "*", schema: ESQUEMA, table: "pacientes" }, atualizar)
+      .on("postgres_changes", { event: "*", schema: ESQUEMA, table: "responsaveis" }, () => carregarDivisao())
+      .on("postgres_changes", { event: "*", schema: ESQUEMA, table: "divisao_leitos" }, () => carregarDivisao())
+      .on("postgres_changes", { event: "*", schema: ESQUEMA, table: "categorias" }, () => carregarDivisao())
       .subscribe();
     const inicial = setTimeout(carregarDivisao, 0);
     window.addEventListener("focus", atualizar);
@@ -625,7 +633,7 @@ export default function Painel({
 
 
 
-  const iniciais = usuario.slice(0, 2).toUpperCase();
+  const iniciais = (sessao ? sessao.perfil.nome.split(/\s+/).filter(Boolean).map((p) => p[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join("") : usuario.slice(0, 2)).toUpperCase();
 
   return (
     <div className="flex min-h-screen">
@@ -707,15 +715,45 @@ export default function Painel({
             Categorias e cores
           </button>
         </nav>
+        {sessao && (
+          <div className="space-y-1 px-3 pb-2">
+            <p className="px-3 pt-2 pb-1 text-[10px] font-extrabold tracking-[0.12em] text-humi-300">EQUIPE</p>
+            <button
+              onClick={() => {
+                setEquipe("historico");
+                setMenuAberto(false);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-humi-100 hover:bg-white/5"
+            >
+              ↺ Histórico de alterações
+            </button>
+            {sessao.perfil.admin && (
+              <button
+                onClick={() => {
+                  setEquipe("usuarios");
+                  setMenuAberto(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-humi-100 hover:bg-white/5"
+              >
+                👥 Usuários <span className="ml-auto rounded bg-humi-150 px-1.5 text-[10px] font-bold text-humi-950">ADMIN</span>
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex items-center gap-3 border-t border-white/10 px-5 py-4">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-humi-600 text-xs font-bold">{iniciais}</div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{usuario}</p>
             <p className="flex items-center gap-1.5 text-xs text-humi-300">
               <span className={`h-1.5 w-1.5 rounded-full ${demo ? "bg-amber-400" : "bg-emerald-400"}`} />
-              {demo ? "Demonstração" : "Ao vivo · compartilhado"}
+              {demo ? "Demonstração" : sessao ? `${sessao.perfil.login}${sessao.perfil.admin ? " · admin" : ""}` : "Ao vivo · compartilhado"}
             </p>
           </div>
+          {sessao && (
+            <button onClick={sessao.sair} title="Sair da conta" className="shrink-0 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-semibold text-humi-100 hover:bg-white/10">
+              Sair
+            </button>
+          )}
         </div>
       </aside>
       {menuAberto && <div className={`fixed inset-0 z-30 bg-black/40 ${L("lg:hidden", "")}`} onClick={() => setMenuAberto(false)} />}
@@ -1123,6 +1161,8 @@ export default function Painel({
         />
       )}
 
+      {sessao && equipe === "usuarios" && <ModalUsuarios supabase={createClient()} tema={TEMAS.ccg} eu={sessao.perfil} aoFechar={() => setEquipe(null)} />}
+      {sessao && equipe === "historico" && <ModalHistorico supabase={createClient()} tema={TEMAS.ccg} aoFechar={() => setEquipe(null)} />}
       {equali && <ModalEQuali pacientes={pacientes} aoFechar={() => setEquali(false)} aoSalvar={salvarExtras} celular={celular} />}
 
       {dividindo && (

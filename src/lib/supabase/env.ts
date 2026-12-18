@@ -10,3 +10,6 @@ export function supabaseEnv() {
   }
   return { url, key };
 }
+
+/** Esquema do banco onde ficam as tabelas do CCG: "public" no projeto próprio, "ccg" no banco unificado do ALCON. */
+export const ESQUEMA = process.env.NEXT_PUBLIC_SUPABASE_SCHEMA || "public";

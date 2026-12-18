@@ -31,8 +31,9 @@ jobs:
           NEXT_PUBLIC_BASE_PATH: /ccg
           # Valores públicos por natureza (URL do projeto e chave publishable).
           # A proteção dos dados é feita pelo RLS do Supabase.
-          NEXT_PUBLIC_SUPABASE_URL: https://dxtwxwvxalifmpjrnpcp.supabase.co
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_702Pdk_-Ywo9EfVB10gkgw_92GL2Xhv
+          NEXT_PUBLIC_SUPABASE_URL: https://ukwuofvpschbklzrrvbw.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_2JRfrszlDxRvYjsG9aloKQ_Zetnk1cQ
+          NEXT_PUBLIC_SUPABASE_SCHEMA: ccg  # login unificado: banco do ALCON, esquema ccg
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out
