@@ -64,6 +64,8 @@ export default function PortaoAcesso({
     });
     const { data: sub } = supabase.auth.onAuthStateChange((evento) => {
       if (evento === "PASSWORD_RECOVERY") setTela({ t: "nova-senha" });
+      // Saiu por outra aba, ou o token expirou: o quadro não pode continuar aberto.
+      if (evento === "SIGNED_OUT") setTela((t) => (t.t === "dentro" ? { t: "entrar" } : t));
     });
     return () => {
       vivo = false;
