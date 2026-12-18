@@ -1,5 +1,6 @@
 "use client";
 
+import { arquivo } from "@/lib/caminho";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { compararLeito } from "@/lib/parsePacientes";
@@ -635,7 +636,8 @@ export default function Painel({
         }`}
       >
         <div className="flex items-center gap-3 px-5 py-5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-humi-150 text-sm font-black text-humi-950 shadow">CCG</div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={arquivo("/icone-ccg.svg")} alt="CCG" className="h-10 w-10 shrink-0 rounded-xl shadow" />
           <div>
             <p className="font-bold tracking-wide">CCG</p>
             <p className="text-xs text-humi-300">Altas · HU-UFMA / HUMI</p>
