@@ -1,6 +1,7 @@
 "use client";
 
 import type { Sessao } from "./acesso/Acesso";
+import AtalhosApps from "@/components/acesso/AtalhosApps";
 import { ModalHistorico, ModalUsuarios } from "./acesso/PainelAdmin";
 import { TEMAS } from "./acesso/tema";
 import { ESQUEMA } from "@/lib/supabase/env";
@@ -740,6 +741,7 @@ export default function Painel({
             )}
           </div>
         )}
+        <AtalhosApps atual="ccg" corRotulo="var(--color-humi-300)" corTexto="var(--color-humi-150)" corSuave="var(--color-humi-300)" />
         <div className="flex items-center gap-3 border-t border-white/10 px-5 py-4">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-humi-600 text-xs font-bold">{iniciais}</div>
           <div className="min-w-0 flex-1">
